@@ -118,7 +118,7 @@
         const data = await reply.json();
         if (reply.ok && data.status === "ready") {
           const heading = document.createElement("strong");
-          heading.textContent = `${topics[data.topic]} · Черновик ответа`;
+          heading.textContent = `${topics[data.topic]}`;
           showResult("ready", data.draft);
           result.prepend(heading);
         } else {
