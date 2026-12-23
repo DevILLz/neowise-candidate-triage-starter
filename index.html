@@ -5,20 +5,86 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Входящие заявки</title>
   <style>
-    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
-    textarea { box-sizing: border-box; display: block; width: 100%; margin: .5rem 0; padding: .5rem; font: inherit; }
-    button { padding: .4rem .8rem; font: inherit; }
-    pre { white-space: pre-wrap; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f7f8fa;
+      color: #191c26;
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main { max-width: 41rem; margin: clamp(3rem, 16vh, 10rem) auto 3rem; padding: 0 1.25rem; }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .inbox { display: block; color: #3855cf; margin-bottom: 1rem; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.25rem); line-height: 1.2; letter-spacing: -.035em; }
+    p { margin: .5rem 0 1.75rem; color: #596173; }
+    form {
+      display: grid;
+      gap: .75rem;
+      padding: 1.25rem;
+      background: white;
+      border: 1px solid #dce0e7;
+      border-radius: 1rem;
+      box-shadow: 0 3px 12px #17224606;
+    }
+    label, button, strong { font: 600 .9375rem/1.4 system-ui, sans-serif; }
+    textarea {
+      width: 100%;
+      min-height: 7rem;
+      padding: 0;
+      border: 0;
+      resize: vertical;
+      font: inherit;
+      color: inherit;
+    }
+    textarea::placeholder { color: #707889; }
+    textarea:focus { outline: none; }
+    form:has(textarea:focus) { border-color: #5973dc; box-shadow: 0 0 0 3px #3855cf18; }
+    button {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .75rem;
+      min-height: 2.75rem;
+      padding: .65rem 1rem;
+      border: 0;
+      border-radius: .625rem;
+      background: #3855cf;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover { background: #2b43ac; }
+    button:disabled { opacity: .7; cursor: wait; }
+    #result { margin-top: 1.5rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #596173; }
+    #result strong { display: block; margin-bottom: .5rem; color: #3855cf; }
+    #result[data-state="ready"] { color: inherit; }
+    #result[data-state="warning"] { color: #88450b; }
+    @media (max-width: 30rem) {
+      main { margin-top: 3rem; }
+      button { justify-self: stretch; }
+    }
   </style>
 </head>
 <body>
-  <h1>Входящие заявки</h1>
-  <form>
-    <label for="message">Текст заявки</label>
-    <textarea id="message" rows="4"></textarea>
-    <button type="submit">Разобрать заявку</button>
-  </form>
-  <pre id="result" aria-live="polite"></pre>
+  <main>
+    <svg class="inbox" width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2 13l4-8h12l4 8v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>
+      <path d="M2 13h6l2 3h4l2-3h6"/>
+    </svg>
+    <h1>Входящие заявки</h1>
+    <p>Вставьте сообщение клиента, чтобы получить тему и черновик ответа.</p>
+    <form>
+      <label for="message">Текст заявки</label>
+      <textarea id="message" rows="5" placeholder="Например, когда доставят мой заказ?"></textarea>
+      <button type="submit">
+        Разобрать заявку
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 12h16m-7-7 7 7-7 7"/>
+        </svg>
+      </button>
+    </form>
+    <div id="result" role="status" aria-atomic="true"></div>
+  </main>
   <script type="module">
     const form = document.querySelector("form");
     const result = document.querySelector("#result");
@@ -27,16 +93,20 @@
     const topics = { delivery: "Доставка", pricing: "Стоимость", other: "Другое" };
     const manual = "Разберите заявку вручную. Автоматический ответ недоступен.";
     const invalid = "Введите текст заявки.";
-    message.addEventListener("input", () => { result.textContent = ""; });
+    function showResult(state, text) {
+      result.dataset.state = state;
+      result.textContent = text;
+    }
+    message.addEventListener("input", () => showResult("idle", ""));
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const text = message.value.trim();
       if (!text) {
-        result.textContent = invalid;
+        showResult("warning", invalid);
         message.focus();
         return;
       }
-      result.textContent = "Разбираем заявку…";
+      showResult("loading", "Разбираем заявку…");
       button.disabled = true;
       message.readOnly = true;
       try {
@@ -47,12 +117,15 @@
         });
         const data = await reply.json();
         if (reply.ok && data.status === "ready") {
-          result.textContent = `Тема — ${topics[data.topic]}\n\nЧерновик ответа\n${data.draft}`;
+          const heading = document.createElement("strong");
+          heading.textContent = `${topics[data.topic]} · Черновик ответа`;
+          showResult("ready", data.draft);
+          result.prepend(heading);
         } else {
-          result.textContent = data.status === "invalid_input" ? invalid : manual;
+          showResult("warning", data.status === "invalid_input" ? invalid : manual);
         }
       } catch {
-        result.textContent = manual;
+        showResult("warning", manual);
       } finally {
         button.disabled = false;
         message.readOnly = false;
